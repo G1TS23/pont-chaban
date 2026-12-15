@@ -83,16 +83,16 @@ export default {
 		return {
 			pont: null,
 			today: new Date(),
-			dayInfo: String,
+			dayInfo: '',
 			year: new Date().getFullYear(),
 			month: new Date().getMonth(),
 			hide: true,
 			day: new Date().getDate(),
-			nextClosing: String
+			nextClosing: ''
 		}
 	},
 	async created() {
-		const response = await fetch(`https://opendata.bordeaux-metropole.fr/api/explore/v2.1/catalog/datasets/previsions_pont_chaban/records?limit=100`);
+		const response = await fetch(`https://opendata.bordeaux-metropole.fr/api/explore/v2.1/catalog/datasets/previsions_pont_chaban/records?limit=100&order_by=date_passage%20desc`);
 		const result = await response.json();
 		this.pont = result.results;
 
@@ -171,30 +171,25 @@ export default {
 			this.day = this.today.getDate();
 		},
 		getNextClosing(){
-			
-			const todayHour = this.returnFormatedHour(this.today);
-			console.log("today : ", todayHour);
-			const infos = this.pont.find((item) => {
-				const closingHour = item.fermeture_a_la_circulation.slice(0,2) + item.fermeture_a_la_circulation.slice(3);
-				
-				if(item.date_passage === this.returnFormatedDateToDisplay(this.today) && todayHour - closingHour < 0){
-					console.log(todayHour - closingHour);
-					return true;
-				}
-				if(item.date_passage > this.returnFormatedDateToDisplay(this.today)){
-					return true;
-				}
-			});
+			// Comparaison sur des chaînes "AAAA-MM-JJ HH:MM", triables dans l'ordre chronologique.
+			const now = this.returnFormatedDateToDisplay(this.today) + " " + this.returnFormatedHour(this.today);
+			const infos = this.pont.find((item) => item.date_passage + " " + item.fermeture_a_la_circulation > now);
 
-			const date = new Date(infos.date_passage);
-			const heure = infos.fermeture_a_la_circulation;
+			if(infos == null){
+				this.nextClosing = "Aucune fermeture programmée";
+				return;
+			}
+
+			// new Date("AAAA-MM-JJ") est interprété en UTC : on construit la date en heure locale.
+			const [year, month, day] = infos.date_passage.split("-").map(Number);
+			const date = new Date(year, month - 1, day);
 			this.nextClosing = date.toLocaleDateString('fr-FR', { weekday: "long", day: "numeric", month: "long"});
-			this.nextClosing += " à " + heure;
+			this.nextClosing += " à " + infos.fermeture_a_la_circulation;
 		},
 		returnFormatedHour(date){
-			const hours = date.getHours();
-			const minutes = date.getMinutes();
-			return hours + "" + minutes;
+			const hours = String(date.getHours()).padStart(2, '0');
+			const minutes = String(date.getMinutes()).padStart(2, '0');
+			return `${hours}:${minutes}`;
 		}
 	}
 
